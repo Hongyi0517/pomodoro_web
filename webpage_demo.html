@@ -1,0 +1,476 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>番茄鐘網站Demo</title>
+    <style>
+        /* CSS */
+        body {
+            margin: 0; padding: 0;
+            font-family: 'Segoe UI', Microsoft JhengHei, sans-serif;
+            background-color: #1e1e24; color: #f7f7f9;
+            height: 100vh; display: flex; flex-direction: column;
+            overflow: hidden;
+        }
+
+        /* 頂部導覽列 */
+        header {
+            background-color: #111115;
+            padding: 15px 20px;
+            display: flex; align-items: center;
+            position: relative; z-index: 10;
+        }
+
+        /* 選單圖示 */
+        .menu-icon {
+            font-size: 24px; cursor: pointer;
+            color: white; user-select: none;
+            padding: 5px 10px;
+        }
+        .menu-icon:hover { color: #ff5964; }
+
+        /* 頂部標題 */
+        .top-title {
+            margin-left: 20px; font-size: 18px; font-weight: bold; color: #aaa;
+        }
+
+        /* Menu */
+        .sidebar {
+            position: fixed; top: 0; left: -260px;
+            width: 260px; height: 100%;
+            background-color: #111115;
+            box-shadow: 5px 0 15px rgba(0,0,0,0.5);
+            transition: left 0.3s ease;
+            z-index: 150; padding-top: 60px; box-sizing: border-box;
+        }
+        .sidebar.open { left: 0; }
+
+        .sidebar-item {
+            padding: 15px 25px; font-size: 16px; color: #ccc;
+            cursor: pointer; border-bottom: 1px solid #1e1e24;
+            transition: all 0.2s;
+        }
+        .sidebar-item:hover {
+            background-color: #ff5964; color: white; padding-left: 35px;
+        }
+        /* 選單關閉按鈕 */
+        .sidebar-close {
+            position: absolute; top: 15px; right: 20px;
+            font-size: 24px; cursor: pointer; color: #555;
+        }
+        .sidebar-close:hover { color: white; }
+
+        /* 分頁控制 */
+        .app-page {
+            display: none;
+            flex-direction: column; align-items: center; justify-content: center;
+            flex-grow: 1; padding: 20px; box-sizing: border-box;
+        }
+        .app-page.active { display: flex; }
+
+        /* --- 首頁樣式 --- */
+        #timer-display {
+            font-size: 96px; font-weight: bold; font-family: monospace;
+            margin-bottom: 20px; color: #ff5964;
+        }
+        .timer-controls button {
+            background-color: #ff5964; color: white; border: none;
+            padding: 12px 24px; font-size: 18px; border-radius: 6px; cursor: pointer; margin: 0 5px;
+        }
+        .timer-controls button:disabled { background-color: #555; cursor: not-allowed; }
+        #reward-hint { color: #aaa; font-size: 14px; margin-top: 10px;}
+
+        /* --- 抽卡介面樣式 --- */
+        .gacha-container {
+            background-color: #111115; border: 2px solid #3a3a43;
+            border-radius: 8px; padding: 40px; text-align: center; max-width: 400px; width: 90%;
+        }
+        #gacha-result { margin-top: 20px; font-size: 20px; min-height: 28px; }
+
+        /* --- 圖鑑介面樣式 --- */
+        .book-container {
+            background-color: #111115; border: 2px solid #3a3a43;
+            border-radius: 8px; padding: 20px; max-width: 450px; width: 90%; height: 60vh;
+            display: flex; flex-direction: column;
+        }
+        .book-list { flex-grow: 1; overflow-y: auto; }
+        .book-item {
+            display: flex; justify-content: space-between; align-items: center;
+            padding: 12px; border-bottom: 1px solid #222;
+        }
+        .book-item button {
+            background-color: #0077b6; color: white; border: none;
+            padding: 6px 12px; border-radius: 4px; cursor: pointer;
+        }
+        .book-item button:disabled { background-color: #444; cursor: not-allowed; }
+
+        /* 其他通用 UI 組件 */
+
+        /* 左下角個人資訊 */
+        .user-info-panel { padding: 30px; background: linear-gradient(transparent, rgba(0,0,0,0.5)); }
+        #user-title { font-size: 14px; font-weight: bold; min-height: 20px; margin-bottom: 2px; }
+        #user-name { font-size: 24px; margin: 0 0 5px 0; }
+        #user-points { font-size: 16px; color: #35b7ff; }
+
+        /* 稀有度顏色 */
+        .rarity-N { color: #b5b5b5; }
+        .rarity-R { color: #38b000; font-weight: bold; }
+        .rarity-SSR { color: #ffbc42; font-weight: bold; text-shadow: 0 0 5px rgba(255,188,66,0.5); }
+
+        /* 浮動通知 (Toast) */
+        #toast-notification {
+            display: none; position: fixed; top: 20px; right: 20px;
+            background-color: #38b000; color: white; padding: 15px 25px;
+            border-radius: 6px; box-shadow: 0 5px 15px rgba(0,0,0,0.3);
+            z-index: 300; font-weight: bold; transition: opacity 0.5s ease;
+        }
+
+        /* 背景半透明遮罩 */
+        #overlay {
+            display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background-color: rgba(0,0,0,0.6); z-index: 100;
+        }
+    </style>
+</head>
+<body>
+
+    <header>
+        <div class="menu-icon" onclick="toggleSidebar()">☰</div>
+        <div class="top-title" id="current-page-title">首頁 / 番茄鐘專注區</div>
+    </header>
+
+    <div id="sidebar-menu" class="sidebar">
+        <div class="sidebar-close" onclick="toggleSidebar()">×</div>
+        <div class="sidebar-item" onclick="switchPage('home-page', '首頁 / 番茄鐘工作區')">首頁</div>
+        <div class="sidebar-item" onclick="switchPage('gacha-page', '稱號抽卡系統')">抽卡系統</div>
+        <div class="sidebar-item" onclick="switchPage('book-page', '稱號與效果圖鑑')">稱號圖鑑</div>
+    </div>
+
+    <div id="overlay" onclick="toggleSidebar()"></div>
+
+    <div id="home-page" class="app-page active">
+        <div id="timer-display">00:25</div>
+        <div class="timer-controls">
+            <button id="btn-minus" onclick="adjustTime(-5)">- 5秒</button>
+            <button id="btn-plus" onclick="adjustTime(5)">+ 5秒</button>
+            <button id="btn-start" onclick="toggleTimer()">▶ 開始</button>
+        </div>
+        <div id="reward-hint">預計可獲得點數：10 點</div>
+    </div>
+
+    <div id="gacha-page" class="app-page">
+        <div class="gacha-container">
+            <h2>稱號抽卡系統</h2>
+            <p style="color: #aaa;">每次抽卡消耗 <b style="color: #ffbc42;">10 點</b> 專注點數</p>
+            <button onclick="drawCard()" style="background-color: #ffbc42; padding: 12px 30px; font-size: 16px; border: none; border-radius: 4px; cursor: pointer; font-weight: bold;">開始抽卡</button>
+            <div id="gacha-result"></div>
+        </div>
+    </div>
+
+    <div id="book-page" class="app-page">
+        <div class="book-container">
+            <h2>稱號與效果圖鑑</h2>
+            <div class="book-list" id="book-list-container">
+                </div>
+        </div>
+    </div>
+
+
+    <div class="user-info-panel">
+        <div id="user-title"></div>
+        <h2 id="user-name">User_404</h2>
+        <div id="user-points">專注點數：0 點</div>
+    </div>
+
+    <div id="start-modal" style="position: fixed; top: 0; left: 0; width: 100%; height: 100%; background-color: #111115; z-index: 200; display: flex; flex-direction: column; justify-content: center; align-items: center;">
+        <div style="background-color: #1e1e24; padding: 40px; border-radius: 8px; border: 2px solid #3a3a43; text-align: center; max-width: 350px; width: 80%;">
+            <h3 style="margin-top: 0; color: #ff5964;">歡迎使用專注番茄鐘</h3>
+            <p style="color: #aaa; font-size: 14px; margin-bottom: 20px;">請在開始使用前，建立您的帳號名稱：</p>
+            <input type="text" id="init-name-input" placeholder="輸入名稱..." style="width: 100%; padding: 10px; background-color: #111115; border: 1px solid #3a3a43; color: white; border-radius: 4px; box-sizing: border-box; margin-bottom: 20px; font-size: 16px;">
+            <button onclick="saveInitialName()" style="background-color: #ff5964; color: white; border: none; padding: 10px 20px; font-size: 16px; border-radius: 4px; cursor: pointer; width: 100%;">進入首頁</button>
+        </div>
+    </div>
+
+    <div id="toast-notification">恭喜完成專注！</div>
+
+    <script>
+        // 資料狀態
+        let playerPoints = 0;
+        let currentTitle = null;       
+        let unlockedTitleIds = [];     
+
+        const titleDatabase = [
+            { 
+                id: 1, name: "我是小丑", rarity: "N", effect: 1.0, 
+                desc: "為了讓你變成真正的小丑，我幫你把時間流速變慢了。",
+                hint: "需透過抽卡系統解鎖。"
+            },
+            { 
+                id: 2, name: "普通人", rarity: "N", effect: 1.0, 
+                desc: "普通的稱號，沒有任何特殊效果。",
+                hint: "需透過抽卡系統解鎖。"
+            },
+            { 
+                id: 3, name: "咖啡因中毒", rarity: "R", effect: 1.2, 
+                desc: "獲得點數變為 1.2 倍。",
+                hint:"需透過抽卡系統解鎖。"
+            },
+            { 
+                id: 4, name: "時空旅人", rarity: "R", effect: 2.0, 
+                desc: "計時器流速變快 2 倍。",
+                hint:"需透過抽卡系統解鎖。"
+            },
+            { 
+                id: 5, name: "頂級歐皇", rarity: "SSR", effect: 2, 
+                desc: "獲得點數變為 2 倍。",
+                hint:"需透過抽卡系統解鎖。"
+            },
+            { 
+                id: 6, name: "LV.999", rarity:"SSR", effect: 999, 
+                desc: "獲得點數變為999倍。",
+                hint:"靠作弊解鎖。欸嘿(∠・ω< )。"
+            }
+        ];
+
+        let defaultTime = 25; 
+        let timeLeft = defaultTime;
+        let timerInterval = null;
+        let isRunning = false;
+
+        // 選單與分頁切換邏輯
+        function toggleSidebar() {
+            const sidebar = document.getElementById("sidebar-menu");
+            const overlay = document.getElementById("overlay");
+            
+            if (sidebar.classList.contains("open")) {
+                sidebar.classList.remove("open");
+                overlay.style.display = "none";
+            } else {
+                sidebar.classList.add("open");
+                overlay.style.display = "block";
+            }
+        }
+
+        // 切換介面的核心函式
+        function switchPage(pageId, pageTitle) {
+            // 1. 隱藏所有分頁
+            const pages = document.querySelectorAll(".app-page");
+            pages.forEach(p => p.classList.remove("active"));
+
+            // 2. 顯示點選的分頁
+            document.getElementById(pageId).classList.add("active");
+
+            // 3. 修改頂部導覽列的標題文字
+            document.getElementById("current-page-title").innerText = pageTitle;
+
+            // 4. 清除一下抽卡結果的舊文字
+            if(pageId === 'gacha-page') document.getElementById("gacha-result").innerText = "";
+
+            // 5. 自動把選單縮回去
+            toggleSidebar();
+        }
+
+        // 開場名字輸入功能
+        function saveInitialName() {
+            let inputName = document.getElementById("init-name-input").value;
+            
+            // 處理名字顯示與隱藏彈窗
+            document.getElementById("user-name").innerText = (inputName && inputName.trim() !== "") ? inputName : "匿名工程師";
+            document.getElementById("start-modal").style.display = "none";
+            
+            if (inputName === "ZHY") {
+                // 檢查背包裡是不是已經有這個 ID 了（防止重複丟入）
+                if (!unlockedTitleIds.includes(6)) {
+                    unlockedTitleIds.push(6);
+                }
+            }
+
+            renderUI();
+            updateRewardHint();
+        }
+        // 浮動通知功能 
+        function showToast(message, type = "success") {
+            const toast = document.getElementById("toast-notification");
+            toast.innerText = message;
+
+            if (type == "error"){
+                toast.style.backgroundColor = "#ff5964";
+            } else {
+                toast.style.backgroundColor = "#38b000";
+            }
+            toast.style.display = "block";
+            toast.style.opacity = "1";
+            setTimeout(() => {
+                toast.style.opacity = "0";
+                setTimeout(() => { toast.style.display = "none"; }, 500);
+            }, 3000); 
+        }
+
+        // 番茄鐘邏輯
+        function updateTimerDisplay() {
+            let mins = Math.floor(timeLeft / 60);
+            let secs = timeLeft % 60;
+            document.getElementById("timer-display").innerText = `${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
+        }
+
+        function adjustTime(amount) {
+            if (isRunning) return;
+            timeLeft += amount;
+            if (timeLeft < 5) timeLeft = 5;
+            defaultTime = timeLeft;
+            updateTimerDisplay();
+            updateRewardHint();
+        }
+
+        function calculateBaseReward() { return Math.floor(Math.sqrt(defaultTime) * 2); }
+
+        function updateRewardHint() {
+            let reward = calculateBaseReward();
+            if (currentTitle && currentTitle.name !== "時空旅人") reward = Math.floor(reward * currentTitle.effect);
+            document.getElementById("reward-hint").innerText = `預計可獲得點數：${reward} 點`;
+        }
+        
+
+        function toggleTimer() {
+            const startBtn = document.getElementById("btn-start");
+            if (isRunning) {
+                clearInterval(timerInterval);
+                isRunning = false;
+                timeLeft = defaultTime;
+                startBtn.innerText = "▶ 開始";
+                document.getElementById("btn-minus").disabled = false;
+                document.getElementById("btn-plus").disabled = false;
+                updateTimerDisplay();
+            } else {
+                isRunning = true;
+                startBtn.innerText = "⏹ 放棄";
+                document.getElementById("btn-minus").disabled = true;
+                document.getElementById("btn-plus").disabled = true;
+                
+                let speed = 1000; 
+
+                if (currentTitle) {
+                    if (currentTitle.name === "時空旅人") {
+                        speed = 500;
+                    } else if (currentTitle.name === "我是小丑") {
+                        speed = 2000;
+                    }
+                }
+
+                timerInterval = setInterval(() => {
+                    timeLeft--;
+                    updateTimerDisplay();
+                    if (timeLeft <= 0) {
+                        clearInterval(timerInterval);
+                        onTimerComplete();
+                    }
+                }, speed);
+            }
+        }
+
+        function onTimerComplete() {
+            isRunning = false;
+            document.getElementById("btn-start").innerText = "▶ 開始";
+            document.getElementById("btn-minus").disabled = false;
+            document.getElementById("btn-plus").disabled = false;
+            
+            let reward = calculateBaseReward();
+            if (currentTitle && currentTitle.name !== "時空旅人") reward = Math.floor(reward * currentTitle.effect);
+
+            playerPoints += reward;
+            showToast(`恭喜完成專注！獲得 ${reward} 點數！`);
+            
+            timeLeft = defaultTime;
+            updateTimerDisplay();
+            renderUI();
+        }
+
+        // 抽卡與圖鑑邏輯
+        function drawCard() {
+            if (playerPoints < 10) {
+                showToast("點數不足 10 點，快去專注賺點數吧！", "error");
+                return;
+            }
+            playerPoints -= 10;
+
+            let rand = Math.random() * 100;
+            let drawnTitle = titleDatabase[0];
+
+            if (rand < 40) drawnTitle = titleDatabase[0];      // 40% 薪水小偷
+            else if (rand < 70) drawnTitle = titleDatabase[1]; // 30% 咖啡因
+            else if (rand < 90) drawnTitle = titleDatabase[2]; // 20% 時空旅人
+            else if (rand < 99) drawnTitle = titleDatabase[3]; // 9% 程式之神
+            else drawnTitle = titleDatabase[4];                // 1% 頂級歐皇
+
+            if (!unlockedTitleIds.includes(drawnTitle.id)) unlockedTitleIds.push(drawnTitle.id);
+
+            const resultDiv = document.getElementById("gacha-result");
+            resultDiv.innerHTML = `抽卡結果：<span class="rarity-${drawnTitle.rarity}">[${drawnTitle.rarity}] ${drawnTitle.name}</span>`;
+
+            renderUI();
+        }
+
+        function equipTitle(id) {
+            currentTitle = (id === 0) ? null : titleDatabase.find(t => t.id === id);
+            renderUI();
+            updateRewardHint();
+        }
+
+        function renderUI() {
+            document.getElementById("user-points").innerText = `專注點數：${playerPoints} 點`;
+
+            const titleDiv = document.getElementById("user-title");
+            if (currentTitle) {
+                titleDiv.innerText = `[${currentTitle.rarity}] ${currentTitle.name}`;
+                titleDiv.className = `rarity-${currentTitle.rarity}`;
+            } else {
+                titleDiv.innerText = ""; titleDiv.className = "";
+            }
+
+            const listContainer = document.getElementById("book-list-container");
+            listContainer.innerHTML = ""; 
+
+            if (currentTitle !== null) {
+                listContainer.innerHTML += `
+                    <div class="book-item">
+                        <div><b>卸下目前稱號</b></div>
+                        <button onclick="equipTitle(0)">卸下</button>
+                    </div>`;
+            }
+
+            titleDatabase.forEach(title => {
+                let isUnlocked = unlockedTitleIds.includes(title.id);
+                let isEquipped = currentTitle && currentTitle.id === title.id;
+                
+                let nameDisplay = isUnlocked ? `[${title.rarity}] ${title.name}` : "??? (未解鎖)";
+                let descDisplay = isUnlocked ? title.desc : title.hint;
+                let btnText = isEquipped ? "裝備中" : "裝備";
+                let btnDisabled = (!isUnlocked || isEquipped) ? "disabled" : "";
+
+                listContainer.innerHTML += `
+                    <div class="book-item">
+                        <div>
+                            <div class="${isUnlocked ? 'rarity-'+title.rarity : ''}"><b>${nameDisplay}</b></div>
+                            <div style="font-size:12px; color:#aaa;">${descDisplay}</div>
+                        </div>
+                        <button ${btnDisabled} onclick="equipTitle(${title.id})">${btnText}</button>
+                    </div>`;
+            });
+        }
+
+        //偵測 Enter 鍵
+        document.getElementById("init-name-input").addEventListener("keydown", function(event) {
+            if (event.key === "Enter") {
+                event.preventDefault();
+                saveInitialName();
+            }
+        });
+
+        // 初始化
+        updateTimerDisplay();
+        updateRewardHint();
+        renderUI();
+    </script>
+</body>
+</html>
